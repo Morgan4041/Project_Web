@@ -1,0 +1,386 @@
+@extends('layouts.app')
+
+@section('content')
+
+<!-- Notifikasi Berhasil -->
+@if(session('success'))
+    <div class="alert alert-success alert-dismissible fade show border-0 shadow-sm rounded-3 mb-4" role="alert" style="background: #d1fae5; color: #065f46;">
+        <i class="fa-solid fa-circle-check me-2"></i> {{ session('success') }}
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+@endif
+
+<!-- Notifikasi Error / Peringatan -->
+@if(session('error'))
+    <div class="alert alert-danger alert-dismissible fade show border-0 shadow-sm rounded-3 mb-4" role="alert">
+        <i class="fa-solid fa-triangle-exclamation me-2"></i> {{ session('error') }}
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+@endif
+
+@if ($errors->any())
+    <div class="alert alert-danger alert-dismissible fade show border-0 shadow-sm rounded-3 mb-4" role="alert">
+        <i class="fa-solid fa-triangle-exclamation me-2"></i> <strong>Terjadi kesalahan:</strong>
+        <ul class="mb-0 mt-1 ps-3">
+            @foreach ($errors->all() as $error)
+                <li>{{ $error }}</li>
+            @endforeach
+        </ul>
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+@endif
+
+<!-- Judul Halaman -->
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <div>
+        <h4 class="fw-bold text-dark mb-1" style="letter-spacing: -0.5px;">Validasi Sanggahan Guru</h4>
+        <p class="text-muted mb-0" style="font-size: 14px;">Tinjau bukti pendukung dan berikan keputusan atas pengajuan sanggahan kehadiran dari guru</p>
+    </div>
+</div>
+
+<!-- KARTU TABEL DAFTAR SANGGAHAN -->
+<div class="card border-0 shadow-sm" style="border-radius: 12px;">
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0" style="font-size: 14px;">
+                <thead class="text-uppercase text-muted" style="background: linear-gradient(90deg, #f8fafc, #f1f5f9); font-size: 11px; letter-spacing: 0.5px;">
+                    <tr>
+                        <th class="py-3 px-4" width="5%">No</th>
+                        <th class="py-3">Nama Guru</th>
+                        <th class="py-3">Waktu Ajuan</th>
+                        <th class="py-3">Jadwal & Perubahan Status</th>
+                        <th class="py-3" width="24%">Alasan & Bukti</th>
+                        <th class="py-3 text-center">Status</th>
+                        <th class="py-3 text-center" width="15%">Aksi</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @forelse($daftar_sanggahan as $index => $sanggahan)
+                        @php
+                            $presensi = $sanggahan->presensiGuru;
+                            $pertemuan = $presensi?->pertemuan;
+                            $jadwal = $pertemuan?->jadwal;
+                            $nomorPertemuan = $presensi->nomor_pertemuan ?? null;
+
+                            if (!$nomorPertemuan && $pertemuan && $jadwal) {
+                                $nomorPertemuan = \App\Models\Pertemuan::where('id_jadwal', $jadwal->id_jadwal)
+                                    ->where(function ($q) use ($pertemuan) {
+                                        $q->where('tanggal', '<', $pertemuan->tanggal)
+                                          ->orWhere(function ($q2) use ($pertemuan) {
+                                              $q2->where('tanggal', $pertemuan->tanggal)
+                                                 ->where('id_pertemuan', '<=', $pertemuan->id_pertemuan);
+                                          });
+                                    })
+                                    ->count();
+                            }
+
+                            $fileBukti = $sanggahan->bukti_pendukung;
+                            $isPdf = $fileBukti && str_ends_with(strtolower($fileBukti), '.pdf');
+                        @endphp
+                        <tr>
+                            <td class="px-4 text-muted fw-semibold">{{ $index + 1 }}</td>
+                            <td>
+                                <div class="fw-bold text-dark">
+                                    <i class="fa-solid fa-user-tie text-primary me-1"></i>
+                                    {{ $sanggahan->guruPengaju->nama ?? 'Guru Tidak Ditemukan' }}
+                                </div>
+                            </td>
+                            <td>
+                                <div class="fw-medium text-dark">
+                                    {{ \Carbon\Carbon::parse($sanggahan->waktu_ajuan)->format('d M Y') }}
+                                </div>
+                                <small class="text-muted">
+                                    {{ \Carbon\Carbon::parse($sanggahan->waktu_ajuan)->format('H:i') }} WIB
+                                </small>
+                            </td>
+                            <td>
+                                @if($presensi)
+                                    <div class="fw-bold text-dark d-flex flex-wrap align-items-center gap-1">
+                                        <span>{{ $jadwal->mata_pelajaran ?? 'Mata Pelajaran' }}</span>
+                                        <span class="badge" style="background: rgba(6, 182, 212, 0.15); color: #0891b2;">
+                                            {{ $jadwal->kelas->nama_kelas ?? '-' }}
+                                        </span>
+                                        @if(!empty($nomorPertemuan))
+                                            <span class="badge bg-primary bg-opacity-10 text-primary">
+                                                Pertemuan {{ $nomorPertemuan }}
+                                            </span>
+                                        @endif
+                                    </div>
+                                    <div class="text-muted small my-1">
+                                        <i class="fa-regular fa-calendar me-1"></i>
+                                        Tgl Presensi: {{ \Carbon\Carbon::parse($presensi->tanggal)->format('d M Y') }}
+                                    </div>
+                                @endif
+                                <div class="d-flex align-items-center gap-1 flex-wrap">
+                                    <span class="badge bg-secondary bg-opacity-10 text-secondary">
+                                        {{ $sanggahan->status_sebelumnya ?? '-' }}
+                                    </span>
+                                    <i class="fa-solid fa-arrow-right text-muted" style="font-size: 11px;"></i>
+                                    <span class="badge bg-primary bg-opacity-10 text-primary">
+                                        {{ $sanggahan->status_diajukan ?? '-' }}
+                                    </span>
+                                </div>
+                            </td>
+                            <td class="text-secondary" style="line-height: 1.5;">
+                                <div class="mb-2">{{ $sanggahan->alasan }}</div>
+                                @if($fileBukti)
+                                    @if($isPdf)
+                                        <a href="{{ asset('storage/' . $fileBukti) }}" target="_blank" class="btn btn-sm btn-outline-danger py-1 px-2" style="font-size: 12px; border-radius: 6px;">
+                                            <i class="fa-solid fa-file-pdf me-1"></i> Lihat Bukti (PDF)
+                                        </a>
+                                    @else
+                                        <button type="button" class="btn btn-sm btn-outline-primary py-1 px-2" style="font-size: 12px; border-radius: 6px;" data-bs-toggle="modal" data-bs-target="#modalBuktiKepsek{{ $sanggahan->id_sanggahan }}">
+                                            <i class="fa-regular fa-image me-1"></i> Lihat Bukti Foto
+                                        </button>
+                                    @endif
+                                @else
+                                    <small class="text-muted fst-italic">Tidak ada lampiran bukti</small>
+                                @endif
+                            </td>
+                            <td class="text-center">
+                                @if($sanggahan->status === 'Disetujui')
+                                    <span class="badge bg-success bg-opacity-10 text-success px-3 py-2" style="border-radius: 6px;">
+                                        <i class="fa-solid fa-circle-check me-1"></i> Disetujui
+                                    </span>
+                                @elseif($sanggahan->status === 'Ditolak')
+                                    <span class="badge bg-danger bg-opacity-10 text-danger px-3 py-2" style="border-radius: 6px;">
+                                        <i class="fa-solid fa-circle-xmark me-1"></i> Ditolak
+                                    </span>
+                                @else
+                                    <span class="badge px-3 py-2" style="background: rgba(245, 158, 11, 0.15); color: #b45309; border-radius: 6px;">
+                                        <i class="fa-regular fa-clock me-1"></i> Diajukan
+                                    </span>
+                                @endif
+                            </td>
+                            <td class="text-center px-4">
+                                @if($sanggahan->status === 'Diajukan')
+                                    <button type="button" class="btn btn-sm btn-primary fw-semibold px-3" style="border-radius: 6px;" data-bs-toggle="modal" data-bs-target="#modalValidasi{{ $sanggahan->id_sanggahan }}">
+                                        <i class="fa-solid fa-gavel me-1"></i> Validasi
+                                    </button>
+                                @else
+                                    <button type="button" class="btn btn-sm btn-light border text-secondary px-3" style="border-radius: 6px;" data-bs-toggle="modal" data-bs-target="#modalDetail{{ $sanggahan->id_sanggahan }}">
+                                        <i class="fa-solid fa-eye me-1"></i> Detail
+                                    </button>
+                                @endif
+                            </td>
+                        </tr>
+                    @empty
+                        <tr>
+                            <td colspan="7" class="text-center py-5 text-muted">
+                                <div class="py-3">
+                                    <i class="fa-solid fa-scale-balanced fs-1 text-secondary mb-3 opacity-50"></i>
+                                    <p class="mb-0 fw-medium">Belum ada pengajuan sanggahan dari guru.</p>
+                                </div>
+                            </td>
+                        </tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- ==================== MODAL PREVIEW BUKTI FOTO (DARI TABEL) ==================== -->
+@foreach($daftar_sanggahan as $sanggahan)
+    @if($sanggahan->bukti_pendukung && !str_ends_with(strtolower($sanggahan->bukti_pendukung), '.pdf'))
+        <div class="modal fade" id="modalBuktiKepsek{{ $sanggahan->id_sanggahan }}" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered modal-lg">
+                <div class="modal-content border-0 shadow-lg" style="border-radius: 12px;">
+                    <div class="modal-header border-bottom py-3">
+                        <h6 class="modal-title fw-bold text-dark">
+                            <i class="fa-regular fa-image text-primary me-2"></i> Lampiran Bukti — {{ $sanggahan->guruPengaju->nama ?? 'Guru' }}
+                        </h6>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body text-center p-3 bg-light">
+                        <img src="{{ asset('storage/' . $sanggahan->bukti_pendukung) }}" alt="Bukti Sanggahan" class="img-fluid rounded shadow-sm" style="max-height: 70vh;">
+                    </div>
+                    <div class="modal-footer border-top bg-white">
+                        <a href="{{ asset('storage/' . $sanggahan->bukti_pendukung) }}" target="_blank" class="btn btn-sm btn-outline-primary">
+                            <i class="fa-solid fa-up-right-from-square me-1"></i> Buka Ukuran Penuh
+                        </a>
+                        <button type="button" class="btn btn-sm btn-light border" data-bs-dismiss="modal">Tutup</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    @endif
+@endforeach
+
+<!-- ==================== MODAL VALIDASI & DETAIL SANGGAHAN ==================== -->
+@foreach($daftar_sanggahan as $sanggahan)
+    @php
+        $presensi = $sanggahan->presensiGuru;
+        $pertemuan = $presensi?->pertemuan;
+        $jadwal = $pertemuan?->jadwal;
+        $nomorPertemuan = $presensi->nomor_pertemuan ?? null;
+
+        if (!$nomorPertemuan && $pertemuan && $jadwal) {
+            $nomorPertemuan = \App\Models\Pertemuan::where('id_jadwal', $jadwal->id_jadwal)
+                ->where(function ($q) use ($pertemuan) {
+                    $q->where('tanggal', '<', $pertemuan->tanggal)
+                      ->orWhere(function ($q2) use ($pertemuan) {
+                          $q2->where('tanggal', $pertemuan->tanggal)
+                             ->where('id_pertemuan', '<=', $pertemuan->id_pertemuan);
+                      });
+                })
+                ->count();
+        }
+
+        $fileBukti = $sanggahan->bukti_pendukung;
+        $isPdf = $fileBukti && str_ends_with(strtolower($fileBukti), '.pdf');
+    @endphp
+
+    @if($sanggahan->status === 'Diajukan')
+        <!-- Modal Keputusan Validasi Kepsek -->
+        <div class="modal fade" id="modalValidasi{{ $sanggahan->id_sanggahan }}" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
+                <div class="modal-content border-0 shadow-lg" style="border-radius: 12px;">
+                    <div class="modal-header border-bottom py-3">
+                        <h5 class="modal-title fw-bold text-dark">
+                            <i class="fa-solid fa-scale-balanced text-primary me-2"></i> Validasi Sanggahan Guru
+                        </h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <form action="/kepsek/sanggahan/{{ $sanggahan->id_sanggahan }}" method="POST">
+                        @csrf
+                        <div class="modal-body p-4 text-start" style="overflow-y: auto;">
+                            <div class="p-3 rounded-3 mb-3" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+                                <div class="row g-2 mb-2">
+                                    <div class="col-md-6">
+                                        <div class="small text-muted">Guru Pengaju</div>
+                                        <div class="fw-bold text-dark">{{ $sanggahan->guruPengaju->nama ?? '-' }}</div>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <div class="small text-muted">Pertemuan Terkait</div>
+                                        <div class="fw-medium text-dark">
+                                            {{ $jadwal->mata_pelajaran ?? '-' }} ({{ $jadwal->kelas->nama_kelas ?? '-' }})
+                                            @if(!empty($nomorPertemuan))
+                                                <span class="badge bg-primary bg-opacity-10 text-primary ms-1">Pertemuan {{ $nomorPertemuan }}</span>
+                                            @endif
+                                            <div class="small text-muted">
+                                                Tanggal: {{ $presensi ? \Carbon\Carbon::parse($presensi->tanggal)->format('d M Y') : '-' }}
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="small text-muted">Perubahan yang Diminta</div>
+                                <div class="mb-2">
+                                    <span class="badge bg-secondary">{{ $sanggahan->status_sebelumnya ?? '-' }}</span>
+                                    <i class="fa-solid fa-arrow-right mx-1 text-muted"></i>
+                                    <span class="badge bg-primary">{{ $sanggahan->status_diajukan ?? '-' }}</span>
+                                </div>
+
+                                <div class="small text-muted">Alasan Guru</div>
+                                <div class="text-dark small mb-3">{{ $sanggahan->alasan }}</div>
+
+                                <div class="small text-muted mb-1">Bukti Pendukung dari Guru</div>
+                                @if($fileBukti)
+                                    @if($isPdf)
+                                        <a href="{{ asset('storage/' . $fileBukti) }}" target="_blank" class="btn btn-sm btn-outline-danger fw-semibold">
+                                            <i class="fa-solid fa-file-pdf me-1"></i> Buka Dokumen Bukti (PDF)
+                                        </a>
+                                    @else
+                                        <div class="border rounded-3 p-2 bg-white text-center">
+                                            <a href="{{ asset('storage/' . $fileBukti) }}" target="_blank" title="Klik untuk memperbesar">
+                                                <img src="{{ asset('storage/' . $fileBukti) }}" alt="Bukti Pendukung" class="img-fluid rounded" style="max-height: 240px;">
+                                            </a>
+                                            <div class="mt-1">
+                                                <a href="{{ asset('storage/' . $fileBukti) }}" target="_blank" class="small text-primary text-decoration-none">
+                                                    <i class="fa-solid fa-up-right-from-square me-1"></i>Buka Gambar Ukuran Penuh
+                                                </a>
+                                            </div>
+                                        </div>
+                                    @endif
+                                @else
+                                    <span class="text-muted small fst-italic">Tidak ada file bukti yang dilampirkan.</span>
+                                @endif
+                            </div>
+
+                            <div class="mb-3">
+                                <label class="form-label fw-semibold">Keputusan Validasi</label>
+                                <select name="status" class="form-select" required>
+                                    <option value="">-- Pilih Keputusan --</option>
+                                    <option value="Disetujui">Setujui Sanggahan (Ubah Status Presensi)</option>
+                                    <option value="Ditolak">Tolak Sanggahan (Pertahankan Status Lama)</option>
+                                </select>
+                            </div>
+
+                            <div class="mb-0">
+                                <label class="form-label fw-semibold">Catatan Validasi (Opsional)</label>
+                                <textarea name="catatan_validasi" rows="3" class="form-control" placeholder="Tambahkan catatan keputusan untuk guru..."></textarea>
+                            </div>
+                        </div>
+                        <div class="modal-footer border-top bg-light">
+                            <button type="button" class="btn btn-light border" data-bs-dismiss="modal">Batal</button>
+                            <button type="submit" class="btn btn-primary fw-bold px-4">
+                                <i class="fa-solid fa-check me-1"></i> Simpan Keputusan
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    @else
+        <!-- Modal Detail Riwayat Validasi -->
+        <div class="modal fade" id="modalDetail{{ $sanggahan->id_sanggahan }}" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
+                <div class="modal-content border-0 shadow-lg" style="border-radius: 12px;">
+                    <div class="modal-header border-bottom py-3">
+                        <h5 class="modal-title fw-bold text-dark">
+                            <i class="fa-solid fa-circle-info text-primary me-2"></i> Detail Validasi Sanggahan
+                        </h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body p-4 text-start" style="overflow-y: auto;">
+                        <div class="p-3 rounded-3 mb-3" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+                            <div class="row g-2 mb-2">
+                                <div class="col-md-6">
+                                    <div class="small text-muted">Guru Pengaju</div>
+                                    <div class="fw-bold text-dark">{{ $sanggahan->guruPengaju->nama ?? '-' }}</div>
+                                </div>
+                                <div class="col-md-6">
+                                    <div class="small text-muted">Pertemuan Terkait</div>
+                                    <div class="fw-medium text-dark">
+                                        {{ $jadwal->mata_pelajaran ?? '-' }} ({{ $jadwal->kelas->nama_kelas ?? '-' }})
+                                        @if(!empty($nomorPertemuan))
+                                            <span class="badge bg-primary bg-opacity-10 text-primary ms-1">Pertemuan {{ $nomorPertemuan }}</span>
+                                        @endif
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="small text-muted">Alasan Guru</div>
+                            <div class="text-dark small mb-2">{{ $sanggahan->alasan }}</div>
+
+                            @if($fileBukti)
+                                <div class="small text-muted mb-1">Bukti Pendukung</div>
+                                @if($isPdf)
+                                    <a href="{{ asset('storage/' . $fileBukti) }}" target="_blank" class="btn btn-sm btn-outline-danger">
+                                        <i class="fa-solid fa-file-pdf me-1"></i> Buka Dokumen Bukti (PDF)
+                                    </a>
+                                @else
+                                    <div class="border rounded-3 p-2 bg-white text-center">
+                                        <a href="{{ asset('storage/' . $fileBukti) }}" target="_blank">
+                                            <img src="{{ asset('storage/' . $fileBukti) }}" alt="Bukti Pendukung" class="img-fluid rounded" style="max-height: 220px;">
+                                        </a>
+                                    </div>
+                                @endif
+                            @endif
+                        </div>
+
+                        <p class="mb-2"><strong>Status Keputusan:</strong> {{ $sanggahan->status }}</p>
+                        <p class="mb-2"><strong>Divalidasi Oleh:</strong> {{ $sanggahan->kepsekValidator->nama ?? '-' }}</p>
+                        <p class="mb-2"><strong>Waktu Validasi:</strong> {{ $sanggahan->waktu_validasi ? \Carbon\Carbon::parse($sanggahan->waktu_validasi)->format('d M Y H:i') . ' WIB' : '-' }}</p>
+                        <p class="mb-0"><strong>Catatan Validasi:</strong><br>{{ $sanggahan->catatan_validasi ?? 'Tidak ada catatan.' }}</p>
+                    </div>
+                    <div class="modal-footer border-top bg-light">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Tutup</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    @endif
+@endforeach
+
+@endsection
