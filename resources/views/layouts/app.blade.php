@@ -1,424 +1,415 @@
 <!DOCTYPE html>
-<html lang="id">
+<html lang="id" data-bs-theme="light">
 <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Monitoring Kehadiran Guru - {{ \App\Models\Pengaturan::ambil('nama_sekolah', 'Monitera') }}</title>
-    
-    <!-- Bootstrap 5 CSS -->
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <!-- Font Awesome untuk Ikon -->
+
+    <!-- Mazer Core CSS -->
+    <link rel="stylesheet" href="{{ asset('assets/compiled/css/app.css') }}">
+    <link rel="stylesheet" href="{{ asset('assets/compiled/css/iconly.css') }}">
+
+    <!-- Font Awesome 6 -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <!-- Google Fonts: Inter & Roboto -->
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    
-    <!-- Custom Style Modern UI / Adminator Next-Gen -->
+
     <style>
-        :root {
-            --primary-gradient: linear-gradient(135deg, #2563eb 0%, #06b6d4 100%);
-            --sidebar-bg: #0f172a;
-            --sidebar-hover: #1e293b;
-            --body-bg: #f8fafc;
-            --card-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -1px rgba(0, 0, 0, 0.03);
-            --card-hover-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.08), 0 4px 6px -2px rgba(0, 0, 0, 0.04);
-        }
-
-        body {
-            font-family: 'Inter', sans-serif;
-            background-color: var(--body-bg);
-            color: #1e293b;
-            overflow-x: hidden;
-        }
-
-        /* --- SIDEBAR MODERN --- */
-        .sidebar {
-            width: 270px;
-            background: var(--sidebar-bg);
-            height: 100vh;
-            position: fixed;
-            top: 0;
-            left: 0;
-            z-index: 1050;
-            overflow-y: auto;
-            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-            box-shadow: 4px 0 20px rgba(0,0,0,0.05);
-            border-right: 1px solid rgba(255, 255, 255, 0.03);
-        }
-        .sidebar::-webkit-scrollbar { width: 4px; }
-        .sidebar::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 4px; }
-        
-        .sidebar .brand {
-            padding: 24px 20px;
-            font-size: 18px;
-            font-weight: 700;
-            text-align: center;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-            margin-bottom: 15px;
+        /* Sejajarkan tinggi header sidebar dengan navbar atas */
+        .sidebar-wrapper .sidebar-header {
+            height: 74px;
+            padding: 0 1.75rem !important;
             display: flex;
             align-items: center;
-            justify-content: center;
-            letter-spacing: 0.5px;
+            border-bottom: 1px solid #e9ecef;
         }
-        
-        .brand-text {
-            background: var(--primary-gradient);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-            margin-left: 10px;
-            font-weight: 800;
+        .navbar-top {
+            height: 74px;
         }
-
-        .sidebar .menu-category {
-            font-size: 11px;
-            font-weight: 700;
-            letter-spacing: 1px;
-            color: #64748b;
-            padding: 0 24px;
-            margin-top: 20px;
-            margin-bottom: 8px;
+        /* Penyesuaian ikon Font Awesome & badge di menu Mazer */
+        .sidebar-wrapper .menu .sidebar-link {
+            display: flex;
+            align-items: center;
+        }
+        .sidebar-wrapper .menu .sidebar-link i {
+            width: 1.25rem;
+            text-align: center;
+            font-size: 1rem;
+        }
+        .sidebar-wrapper .menu .sidebar-title {
+            font-size: 0.75rem;
+            letter-spacing: 0.06em;
             text-transform: uppercase;
+            margin-top: 1.25rem;
         }
-
-        .sidebar a.nav-link-custom {
-            color: #94a3b8;
-            text-decoration: none;
-            padding: 11px 24px;
-            display: flex;
-            align-items: center;
-            font-size: 14px;
-            font-weight: 500;
-            transition: all 0.2s ease-in-out;
-            border-left: 3px solid transparent;
-            margin: 4px 12px;
-            border-radius: 8px;
-        }
-        
-        .sidebar a.nav-link-custom i {
-            margin-right: 12px;
-            font-size: 16px;
-            width: 20px;
-            text-align: center;
-            transition: transform 0.2s;
-        }
-        
-        .sidebar a.nav-link-custom:hover {
-            color: #ffffff;
-            background-color: var(--sidebar-hover);
-            transform: translateX(3px);
-        }
-
-        .sidebar a.nav-link-custom:hover i {
-            transform: scale(1.1);
-            color: #06b6d4;
-        }
-        
-        .sidebar a.nav-link-custom.active {
-            color: #ffffff;
-            background: linear-gradient(90deg, rgba(37, 99, 235, 0.2) 0%, rgba(6, 182, 212, 0.05) 100%);
-            border-left: 3px solid #06b6d4;
-            font-weight: 600;
-        }
-        .sidebar a.nav-link-custom.active i {
-            color: #06b6d4;
-        }
-
-        /* --- USER CARD DI SIDEBAR --- */
-        .user-card-sidebar {
-            background: rgba(255, 255, 255, 0.03);
-            border: 1px solid rgba(255, 255, 255, 0.05);
-            border-radius: 12px;
-            padding: 15px;
-            margin: 0 15px 20px 15px;
-            text-align: center;
-        }
-
-        /* --- MAIN CONTENT & TOPBAR --- */
-        .main-content {
-            margin-left: 270px;
-            min-height: 100vh;
-            display: flex;
-            flex-direction: column;
-        }
-        
-        .topbar {
-            background-color: rgba(255, 255, 255, 0.85);
-            backdrop-filter: blur(10px);
-            padding: 15px 35px;
-            box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.05);
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            position: sticky;
-            top: 0;
-            z-index: 1040;
-            border-bottom: 1px solid #e2e8f0;
-        }
-        
-        .avatar-glow {
-            box-shadow: 0 0 0 3px rgba(6, 182, 212, 0.2);
-            transition: all 0.3s;
-        }
-        .avatar-glow:hover {
-            box-shadow: 0 0 0 5px rgba(6, 182, 212, 0.4);
-        }
-
-        /* --- TOMBOL GRADASI SPESIAL UNTUK AKUN DI SIDEBAR --- */
-        .nav-link-gradient {
-            background: var(--primary-gradient);
-            color: #ffffff !important;
-            border-radius: 8px;
-            margin: 4px 12px;
-            padding: 11px 24px;
-            display: flex;
-            align-items: center;
-            font-size: 14px;
-            font-weight: 600;
-            box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25);
-            transition: all 0.3s ease;
-            text-decoration: none;
-        }
-        .nav-link-gradient:hover {
-            background: linear-gradient(135deg, #1d4ed8 0%, #0891b2 100%);
-            transform: translateY(-2px);
-            box-shadow: 0 6px 16px rgba(37, 99, 235, 0.35);
-            color: #ffffff !important;
-        }
-        .nav-link-gradient i {
-            margin-right: 12px;
-            font-size: 16px;
-            width: 20px;
-            text-align: center;
-        }
-
-        /* --- TOMBOL UTAMA LAINNYA --- */
-        .btn-primary {
-            background: var(--primary-gradient);
-            border: none;
-            box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25);
-            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-            font-weight: 600;
-            border-radius: 8px;
-            padding: 8px 16px;
-        }
-        .btn-primary:hover {
-            background: linear-gradient(135deg, #1d4ed8 0%, #0891b2 100%);
-            transform: translateY(-2px);
-            box-shadow: 0 6px 16px rgba(37, 99, 235, 0.35);
-        }
-
-        .btn-danger {
-            background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
-            border: none;
-            box-shadow: 0 4px 12px rgba(239, 68, 68, 0.25);
-            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-            font-weight: 600;
-            border-radius: 8px;
-        }
-        .btn-danger:hover {
-            background: linear-gradient(135deg, #dc2626 0%, #b91c1c 100%);
-            transform: translateY(-2px);
-            box-shadow: 0 6px 16px rgba(239, 68, 68, 0.35);
-        }
-        
-        .btn-outline-light-custom {
-            background: rgba(255, 255, 255, 0.05);
-            color: #cbd5e1;
-            border: 1px solid rgba(255, 255, 255, 0.1);
-            transition: all 0.2s;
-        }
-        .btn-outline-light-custom:hover {
-            background: rgba(255, 255, 255, 0.1);
-            color: #ffffff;
-            border-color: rgba(255, 255, 255, 0.2);
-        }
-
-        /* --- KARTU KONTEN MODERN --- */
-        .content { flex: 1; padding: 30px; }
-        
+        /* Kartu bersih dan profesional */
         .card {
-            border: none;
-            border-radius: 12px;
-            box-shadow: var(--card-shadow);
-            margin-bottom: 25px;
-            transition: all 0.3s ease;
-            background: #ffffff;
+            border: 1px solid #e9ecef;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.02);
         }
-        .card:hover {
-            box-shadow: var(--card-hover-shadow);
-        }
-        
         .card-header {
-            background-color: transparent;
-            border-bottom: 1px solid #f1f5f9;
-            padding: 20px 24px;
-            font-weight: 600;
+            border-bottom: 1px solid #f1f3f5;
         }
 
-        .card-body {
-            padding: 24px;
-        }
-
-        @media (max-width: 991.98px) {
-            .sidebar {
-                position: relative;
-                width: 100%;
-                height: auto;
-                max-height: 45vh;
+        /* ==================== OPTIMASI GLOBAL CETAK (PRINT) ==================== */
+        @media print {
+            html, body {
+                background: #fff !important;
+                color: #000 !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                width: 100% !important;
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
             }
 
-            .main-content {
-                margin-left: 0;
+            /* Sembunyikan elemen navigasi & chrome web */
+            #sidebar,
+            .sidebar-wrapper,
+            #main > header,
+            .navbar-top,
+            #main-content > footer,
+            .no-print,
+            .d-print-none {
+                display: none !important;
             }
 
-            .content {
-                padding: 22px;
+            /* Reset margin-left 300px bawaan Mazer agar konten penuh selebar kertas */
+            #app,
+            #main,
+            #main-content,
+            .page-content,
+            .page-heading {
+                margin: 0 !important;
+                padding: 0 !important;
+                width: 100% !important;
+                max-width: 100% !important;
+                min-height: auto !important;
+                height: auto !important;
+                display: block !important;
+                background: #fff !important;
+            }
+
+            /* Hilangkan bayangan & border kartu pembungkus */
+            .card {
+                border: none !important;
+                box-shadow: none !important;
+                background: transparent !important;
+                margin-bottom: 0 !important;
+            }
+            .card-header,
+            .card-body {
+                padding-left: 0 !important;
+                padding-right: 0 !important;
+                background: transparent !important;
+            }
+
+            /* Pastikan tabel tidak terpotong container scroll */
+            .table-responsive {
+                overflow: visible !important;
+                width: 100% !important;
             }
         }
     </style>
+
+    @stack('styles')
 </head>
+
 <body>
-
-    <!-- SIDEBAR KIRI -->
-    <div class="sidebar">
-        <div class="brand">
-            <i class="fa-solid fa-graduation-cap text-info fs-4"></i> 
-            <span class="brand-text">MONITERA</span>
-        </div>
-
-        <!-- Info User Login dalam Card Elegan -->
-        @if(Auth::check())
-            <div class="user-card-sidebar">
-                <img src="https://ui-avatars.com/api/?name={{ urlencode(Auth::user()->nama) }}&background=06b6d4&color=fff&bold=true" alt="User" class="rounded-circle avatar-glow mb-2" width="50">
-                <div class="text-white fw-semibold text-truncate" style="font-size: 14px;">{{ Auth::user()->nama }}</div>
-                <span class="badge mt-2" style="background: var(--primary-gradient); font-weight: 500; font-size: 11px; padding: 5px 10px; border-radius: 20px;">
-                    <i class="fa-solid fa-shield-halved me-1"></i>{{ Auth::user()->role }}
-                </span>
-            </div>
-        @endif
-
-        <div class="menu-list pb-5">
-            <!-- Dashboard Utama -->
-            <a href="/dashboard" class="nav-link-custom"><i class="fa-solid fa-house"></i> Dashboard</a>
-
-            <!-- Menu Khusus Tata Usaha (TU) — Dikelompokkan Sesuai Revisi -->
-            @if(Auth::check() && Auth::user()->role == 'TU')
-                <div class="menu-category">Data Master</div>
-                <a href="/tu/data-master" class="nav-link-custom"><i class="fa-solid fa-chalkboard-user"></i> Data Guru</a>
-                <a href="/tu/data-sekretaris" class="nav-link-custom"><i class="fa-solid fa-user-pen"></i> Data Sekretaris</a>
-                <a href="/tu/data-kelas" class="nav-link-custom"><i class="fa-solid fa-chalkboard"></i> Data Kelas</a>
-
-                <div class="menu-category">Jadwal</div>
-                <a href="/tu/data-jadwal" class="nav-link-custom"><i class="fa-solid fa-calendar-alt"></i> Data Jadwal</a>
-                <a href="/tu/kalender-khusus" class="nav-link-custom"><i class="fa-solid fa-calendar-day"></i> Kalender Khusus</a>
-
-                <div class="menu-category">Presensi</div>
-                <a href="/tu/presensi-guru" class="nav-link-custom"><i class="fa-solid fa-clipboard-user"></i> Presensi Guru</a>
-                <a href="/tu/tindak-lanjut" class="nav-link-custom"><i class="fa-solid fa-file-signature"></i> Tindak Lanjut</a>
-                <a href="/tu/kunci-presensi" class="nav-link-custom"><i class="fa-solid fa-lock"></i> Kunci Presensi</a>
-
-                <div class="menu-category">Pengaturan Sistem</div>
-                <a href="/tu/pengaturan" class="nav-link-custom"><i class="fa-solid fa-gear"></i> Pengaturan</a>
-                <a href="/tu/audit-log" class="nav-link-custom"><i class="fa-solid fa-list-check"></i> Audit Log</a>
-                <a href="/tu/pengumuman" class="nav-link-custom"><i class="fa-solid fa-bullhorn"></i> Pengumuman</a>
-            @endif
-
-            <!-- Menu Khusus Kepala Sekolah -->
-            @if(Auth::check() && Auth::user()->role == 'Kepala Sekolah')
-                <div class="menu-category">Menu Kepala Sekolah</div>
-                <a href="/kepsek/dashboard" class="nav-link-custom"><i class="fa-solid fa-chart-pie"></i> Pemantauan</a>
-                <a href="/kepsek/sanggahan" class="nav-link-custom"><i class="fa-solid fa-scale-balanced"></i> Sanggahan Guru</a>
-            @endif
-
-            <!-- Menu Khusus Sekretaris Kelas -->
-            @if(Auth::check() && Auth::user()->role == 'Sekretaris')
-                <div class="menu-category">Menu Sekretaris</div>
-                <a href="/sekretaris/presensi-kelas" class="nav-link-custom"><i class="fa-solid fa-clipboard-list"></i> Input Presensi</a>
-            @endif
-
-            <!-- Menu Khusus Guru -->
-            @if(Auth::check() && Auth::user()->role == 'Guru')
-                <div class="menu-category">Menu Guru</div>
-                <a href="/guru/jadwal-saya" class="nav-link-custom"><i class="fa-solid fa-calendar-week"></i> Jadwal Saya</a>
-                <a href="/guru/kehadiran-saya" class="nav-link-custom"><i class="fa-solid fa-user-check"></i> Kehadiran Saya</a>
-                <a href="/guru/sanggahan" class="nav-link-custom"><i class="fa-solid fa-hand-paper"></i> Ajukan Sanggahan</a>
-            @endif
-
-            <!-- Pengaturan Akun & Logout -->
-            @if(Auth::check())
-                <div class="menu-category mt-4 border-top pt-3 border-secondary border-opacity-25">Akun</div>
-                
-                <!-- Tombol Ubah Password Bergradasi -->
-                <a href="/ubah-password" class="nav-link-gradient">
-                    <i class="fa-solid fa-key"></i> Ubah Password
-                </a>
-                
-                <div class="px-3 mt-3">
-                    <form action="{{ route('logout') }}" method="POST">
-                        @csrf
-                        <button type="submit" class="btn btn-outline-light-custom w-100 py-2" style="border-radius: 8px;">
-                            <i class="fa-solid fa-right-from-bracket me-2"></i> Logout Sistem
-                        </button>
-                    </form>
-                </div>
-            @endif
-        </div>
-    </div>
-
-    <!-- MAIN CONTENT AREA -->
-    <div class="main-content">
-        
-        <!-- TOPBAR -->
-        <div class="topbar">
-            <div>
-                <h5 class="mb-0 fw-bold text-dark d-none d-md-block" style="letter-spacing: -0.5px;">
-                    <i class="fa-solid fa-gauge-high text-primary me-2"></i>Sistem Monitoring Kehadiran Guru
-                </h5>
-            </div>
-            <div class="user-profile d-flex align-items-center">
-                @if(Auth::check())
-                    <div class="text-end me-3 d-none d-md-block">
-                        <div class="fw-bold text-dark" style="font-size: 14px;">{{ Auth::user()->nama }}</div>
-                        <div class="text-muted" style="font-size: 11px; font-weight: 500;">{{ \App\Models\Pengaturan::ambil('nama_sekolah', 'Monitera') }}</div>
+    <div id="app">
+        <!-- SIDEBAR MAZER -->
+        <div id="sidebar">
+            <div class="sidebar-wrapper active">
+                <div class="sidebar-header position-relative">
+                    <div class="d-flex justify-content-between align-items-center w-100">
+                        <div class="logo">
+                            <a href="/dashboard" class="d-flex align-items-center text-decoration-none">
+                                <i class="fa-solid fa-graduation-cap text-primary fs-4 me-2"></i>
+                                <span class="fw-bold fs-4 text-primary" style="letter-spacing: 0.5px;">MONITERA</span>
+                            </a>
+                        </div>
+                        <div class="sidebar-toggler x">
+                            <a href="#" class="sidebar-hide d-xl-none d-block"><i class="bi bi-x bi-middle"></i></a>
+                        </div>
                     </div>
-                    <img src="https://ui-avatars.com/api/?name={{ urlencode(Auth::user()->nama) }}&background=06b6d4&color=fff&bold=true" alt="User" class="rounded-circle avatar-glow" width="40" height="40">
-                @else
-                    <span class="me-3 fw-medium text-muted">Tamu</span>
-                    <i class="fa-solid fa-circle-user text-muted fs-3"></i>
-                @endif
+                </div>
+
+                <div class="sidebar-menu">
+                    <ul class="menu">
+                        <li class="sidebar-title">Menu Utama</li>
+
+                        <li class="sidebar-item {{ request()->is('dashboard') ? 'active' : '' }}">
+                            <a href="/dashboard" class="sidebar-link">
+                                <i class="fa-solid fa-house"></i>
+                                <span>Dashboard</span>
+                            </a>
+                        </li>
+
+                        <!-- MENU TATA USAHA (TU) -->
+                        @if(Auth::check() && Auth::user()->role == 'TU')
+                            <li class="sidebar-title">Data Master</li>
+                            <li class="sidebar-item {{ request()->is('tu/data-master*') ? 'active' : '' }}">
+                                <a href="/tu/data-master" class="sidebar-link">
+                                    <i class="fa-solid fa-chalkboard-user"></i>
+                                    <span>Data Guru</span>
+                                </a>
+                            </li>
+                            <li class="sidebar-item {{ request()->is('tu/data-sekretaris*') ? 'active' : '' }}">
+                                <a href="/tu/data-sekretaris" class="sidebar-link">
+                                    <i class="fa-solid fa-user-pen"></i>
+                                    <span>Data Sekretaris</span>
+                                </a>
+                            </li>
+                            <li class="sidebar-item {{ request()->is('tu/data-kelas*') ? 'active' : '' }}">
+                                <a href="/tu/data-kelas" class="sidebar-link">
+                                    <i class="fa-solid fa-chalkboard"></i>
+                                    <span>Data Kelas</span>
+                                </a>
+                            </li>
+
+                            <li class="sidebar-title">Jadwal</li>
+                            <li class="sidebar-item {{ request()->is('tu/data-jadwal*') ? 'active' : '' }}">
+                                <a href="/tu/data-jadwal" class="sidebar-link">
+                                    <i class="fa-solid fa-calendar-alt"></i>
+                                    <span>Data Jadwal</span>
+                                </a>
+                            </li>
+                            <li class="sidebar-item {{ request()->is('tu/kalender-khusus*') ? 'active' : '' }}">
+                                <a href="/tu/kalender-khusus" class="sidebar-link">
+                                    <i class="fa-solid fa-calendar-day"></i>
+                                    <span>Kalender Khusus</span>
+                                </a>
+                            </li>
+
+                            <li class="sidebar-title">Presensi</li>
+                            <li class="sidebar-item {{ request()->is('tu/presensi-guru*') ? 'active' : '' }}">
+                                <a href="/tu/presensi-guru" class="sidebar-link">
+                                    <i class="fa-solid fa-clipboard-user"></i>
+                                    <span>Presensi Guru</span>
+                                </a>
+                            </li>
+                            <li class="sidebar-item {{ request()->is('tu/rekap-bulanan*') ? 'active' : '' }}">
+                                <a href="/tu/rekap-bulanan" class="sidebar-link">
+                                    <i class="fa-solid fa-table-cells"></i>
+                                    <span>Rekap Matriks Bulanan</span>
+                                </a>
+                            </li>
+                            <li class="sidebar-item {{ request()->is('tu/tindak-lanjut*') ? 'active' : '' }}">
+                                <a href="/tu/tindak-lanjut" class="sidebar-link">
+                                    <i class="fa-solid fa-file-signature"></i>
+                                    <span>Tindak Lanjut</span>
+                                    @if(($badgeTindakLanjutPending ?? 0) > 0)
+                                        <span class="badge bg-danger rounded-pill ms-auto" style="font-size: 0.7rem;" title="{{ $badgeTindakLanjutPending }} tindak lanjut belum selesai">
+                                            {{ $badgeTindakLanjutPending }}
+                                        </span>
+                                    @endif
+                                </a>
+                            </li>
+                            <li class="sidebar-item {{ request()->is('tu/kunci-presensi*') ? 'active' : '' }}">
+                                <a href="/tu/kunci-presensi" class="sidebar-link">
+                                    <i class="fa-solid fa-lock"></i>
+                                    <span>Kunci Presensi</span>
+                                </a>
+                            </li>
+
+                            <li class="sidebar-title">Pengaturan Sistem</li>
+                            <li class="sidebar-item {{ request()->is('tu/pengaturan*') ? 'active' : '' }}">
+                                <a href="/tu/pengaturan" class="sidebar-link">
+                                    <i class="fa-solid fa-gear"></i>
+                                    <span>Pengaturan</span>
+                                </a>
+                            </li>
+                            <li class="sidebar-item {{ request()->is('tu/audit-log*') ? 'active' : '' }}">
+                                <a href="/tu/audit-log" class="sidebar-link">
+                                    <i class="fa-solid fa-list-check"></i>
+                                    <span>Audit Log</span>
+                                </a>
+                            </li>
+                            <li class="sidebar-item {{ request()->is('tu/pengumuman*') ? 'active' : '' }}">
+                                <a href="/tu/pengumuman" class="sidebar-link">
+                                    <i class="fa-solid fa-bullhorn"></i>
+                                    <span>Pengumuman</span>
+                                </a>
+                            </li>
+                        @endif
+
+                        <!-- MENU KEPALA SEKOLAH -->
+                        @if(Auth::check() && Auth::user()->role == 'Kepala Sekolah')
+                            <li class="sidebar-title">Menu Kepala Sekolah</li>
+                            <li class="sidebar-item {{ request()->is('kepsek/dashboard*') ? 'active' : '' }}">
+                                <a href="/kepsek/dashboard" class="sidebar-link">
+                                    <i class="fa-solid fa-chart-pie"></i>
+                                    <span>Pemantauan</span>
+                                </a>
+                            </li>
+                            <li class="sidebar-item {{ request()->is('kepsek/rekap-bulanan*') ? 'active' : '' }}">
+                                <a href="/kepsek/rekap-bulanan" class="sidebar-link">
+                                    <i class="fa-solid fa-table-cells"></i>
+                                    <span>Rekap Matriks Bulanan</span>
+                                </a>
+                            </li>
+                            <li class="sidebar-item {{ request()->is('kepsek/sanggahan*') ? 'active' : '' }}">
+                                <a href="/kepsek/sanggahan" class="sidebar-link">
+                                    <i class="fa-solid fa-scale-balanced"></i>
+                                    <span>Sanggahan Guru</span>
+                                    @if(($badgeSanggahanPending ?? 0) > 0)
+                                        <span class="badge bg-warning text-dark rounded-pill ms-auto fw-bold" style="font-size: 0.7rem;" title="{{ $badgeSanggahanPending }} sanggahan menunggu validasi">
+                                            {{ $badgeSanggahanPending }}
+                                        </span>
+                                    @endif
+                                </a>
+                            </li>
+                        @endif
+
+                        <!-- MENU SEKRETARIS KELAS -->
+                        @if(Auth::check() && Auth::user()->role == 'Sekretaris')
+                            <li class="sidebar-title">Menu Sekretaris</li>
+                            <li class="sidebar-item {{ request()->is('sekretaris/presensi-kelas*') ? 'active' : '' }}">
+                                <a href="/sekretaris/presensi-kelas" class="sidebar-link">
+                                    <i class="fa-solid fa-clipboard-list"></i>
+                                    <span>Input Presensi</span>
+                                    @if(($badgeBelumAbsenSekre ?? 0) > 0)
+                                        <span class="badge bg-primary rounded-pill ms-auto" style="font-size: 0.7rem;" title="{{ $badgeBelumAbsenSekre }} mata pelajaran hari ini belum dicatat">
+                                            {{ $badgeBelumAbsenSekre }}
+                                        </span>
+                                    @endif
+                                </a>
+                            </li>
+                        @endif
+
+                        <!-- MENU GURU -->
+                        @if(Auth::check() && Auth::user()->role == 'Guru')
+                            <li class="sidebar-title">Menu Guru</li>
+                            <li class="sidebar-item {{ request()->is('guru/jadwal-saya*') ? 'active' : '' }}">
+                                <a href="/guru/jadwal-saya" class="sidebar-link">
+                                    <i class="fa-solid fa-calendar-week"></i>
+                                    <span>Jadwal Saya</span>
+                                </a>
+                            </li>
+                            <li class="sidebar-item {{ request()->is('guru/kehadiran-saya*') ? 'active' : '' }}">
+                                <a href="/guru/kehadiran-saya" class="sidebar-link">
+                                    <i class="fa-solid fa-user-check"></i>
+                                    <span>Kehadiran Saya</span>
+                                </a>
+                            </li>
+                            <li class="sidebar-item {{ request()->is('guru/sanggahan*') ? 'active' : '' }}">
+                                <a href="/guru/sanggahan" class="sidebar-link">
+                                    <i class="fa-solid fa-hand-paper"></i>
+                                    <span>Ajukan Sanggahan</span>
+                                    @if(($badgeSanggahanGuru ?? 0) > 0)
+                                        <span class="badge bg-info text-dark rounded-pill ms-auto fw-bold" style="font-size: 0.7rem;" title="{{ $badgeSanggahanGuru }} sanggahan sedang diproses">
+                                            {{ $badgeSanggahanGuru }}
+                                        </span>
+                                    @endif
+                                </a>
+                            </li>
+                        @endif
+
+                        <!-- PENGATURAN AKUN -->
+                        @if(Auth::check())
+                            <li class="sidebar-title">Akun</li>
+                            <li class="sidebar-item {{ request()->is('ubah-password*') ? 'active' : '' }}">
+                                <a href="/ubah-password" class="sidebar-link">
+                                    <i class="fa-solid fa-key"></i>
+                                    <span>Ubah Password</span>
+                                </a>
+                            </li>
+                            <li class="sidebar-item">
+                                <form action="{{ route('logout') }}" method="POST" id="logout-form-sidebar">
+                                    @csrf
+                                    <a href="#" class="sidebar-link text-danger" onclick="event.preventDefault(); document.getElementById('logout-form-sidebar').submit();">
+                                        <i class="fa-solid fa-right-from-bracket text-danger"></i>
+                                        <span>Logout Sistem</span>
+                                    </a>
+                                </form>
+                            </li>
+                        @endif
+                    </ul>
+                </div>
             </div>
         </div>
 
-        <!-- TEMPAT KONTEN DINAMIS BERUBAH -->
-        <div class="content">
-            @yield('content')
+        <!-- AREA KONTEN UTAMA (FULL HEIGHT FLEX) -->
+        <div id="main" class="layout-navbar d-flex flex-column min-vh-100">
+            <header>
+                <nav class="navbar navbar-expand navbar-light navbar-top border-bottom bg-white">
+                    <div class="container-fluid">
+                        <a href="#" class="burger-btn d-block">
+                            <i class="bi bi-justify fs-3"></i>
+                        </a>
+
+                        <div class="ms-3 d-none d-md-block">
+                            <span class="fw-semibold text-dark" style="font-size: 0.92rem;">
+                                Sistem Monitoring Kehadiran Guru
+                            </span>
+                        </div>
+
+                        <div class="collapse navbar-collapse" id="navbarSupportedContent">
+                            <div class="dropdown ms-auto">
+                                @if(Auth::check())
+                                    <a href="#" data-bs-toggle="dropdown" aria-expanded="false" class="text-decoration-none">
+                                        <div class="user-menu d-flex align-items-center">
+                                            <div class="user-name text-end me-3">
+                                                <h6 class="mb-0 text-gray-600 fw-bold" style="font-size: 0.9rem;">{{ Auth::user()->nama }}</h6>
+                                                <p class="mb-0 text-sm text-primary fw-semibold" style="font-size: 0.75rem;">{{ Auth::user()->role }}</p>
+                                            </div>
+                                            <div class="user-img d-flex align-items-center">
+                                                <div class="avatar avatar-md">
+                                                    <img src="https://ui-avatars.com/api/?name={{ urlencode(Auth::user()->nama) }}&background=435ebe&color=fff&bold=true" alt="Avatar">
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </a>
+                                    <ul class="dropdown-menu dropdown-menu-end shadow-sm border" aria-labelledby="dropdownMenuButton" style="min-width: 12rem;">
+                                        <li>
+                                            <h6 class="dropdown-header">Halo, {{ Auth::user()->nama }}!</h6>
+                                        </li>
+                                        <li>
+                                            <a class="dropdown-item" href="/ubah-password">
+                                                <i class="fa-solid fa-key me-2 text-muted"></i> Ubah Password
+                                            </a>
+                                        </li>
+                                        <li><hr class="dropdown-divider"></li>
+                                        <li>
+                                            <form action="{{ route('logout') }}" method="POST">
+                                                @csrf
+                                                <button type="submit" class="dropdown-item text-danger">
+                                                    <i class="fa-solid fa-right-from-bracket me-2"></i> Logout
+                                                </button>
+                                            </form>
+                                        </li>
+                                    </ul>
+                                @else
+                                    <span class="text-muted fw-medium">Tamu</span>
+                                @endif
+                            </div>
+                        </div>
+                    </div>
+                </nav>
+            </header>
+
+            <!-- KONTEN DINAMIS & FOOTER MENEMPEL DI BAWAH -->
+            <div id="main-content" class="flex-grow-1 d-flex flex-column">
+                <div class="page-content">
+                    @yield('content')
+                </div>
+
+                <footer class="mt-auto pt-3 border-top">
+                    <div class="d-flex flex-column flex-sm-row justify-content-between align-items-center text-muted gap-2" style="font-size: 0.85rem;">
+                        <div>
+                            &copy; {{ date('Y') }} <strong>{{ \App\Models\Pengaturan::ambil('nama_sekolah', 'Monitera') }}</strong>
+                        </div>
+                        <div>
+                            Sistem Informasi Monitoring Kehadiran Guru
+                        </div>
+                    </div>
+                </footer>
+            </div>
         </div>
-
-        <!-- FOOTER -->
-        <footer class="text-center text-muted fs-6 py-4 mt-auto border-top bg-white">
-            <small>Copyright &copy; {{ date('Y') }} <strong>{{ \App\Models\Pengaturan::ambil('nama_sekolah', 'Monitera') }}</strong>. Designed with Modern UI.</small>
-        </footer>
-
     </div>
 
-    <!-- Bootstrap 5 JS Bundle -->
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-    
-    <!-- Script untuk menandai menu aktif otomatis -->
-    <script>
-        document.addEventListener("DOMContentLoaded", function() {
-            let currentUrl = window.location.pathname;
-            let navLinks = document.querySelectorAll('.sidebar a.nav-link-custom');
-            navLinks.forEach(link => {
-                let href = link.getAttribute('href');
-                if(currentUrl.includes(href) && href !== '/') {
-                    navLinks.forEach(l => l.classList.remove('active'));
-                    link.classList.add('active');
-                } else if(currentUrl === href) {
-                    navLinks.forEach(l => l.classList.remove('active'));
-                    link.classList.add('active');
-                }
-            });
-        });
-    </script>
+    <!-- Mazer Core JS -->
+    <script src="{{ asset('assets/extensions/perfect-scrollbar/perfect-scrollbar.min.js') }}"></script>
+    <script src="{{ asset('assets/compiled/js/app.js') }}"></script>
+
+    @stack('scripts')
 </body>
 </html>

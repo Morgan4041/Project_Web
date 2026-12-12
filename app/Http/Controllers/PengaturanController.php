@@ -9,6 +9,57 @@ use App\Models\AuditLog;
 
 class PengaturanController extends Controller
 {
+    /**
+     * Aturan validasi khusus berdasarkan nama key konfigurasi sistem
+     */
+    private function aturanValidasiNilai(string $keyName): array
+    {
+        return match ($keyName) {
+            'batas_hari_sanggahan' => [
+                'rules'    => 'required|integer|min:0|max:365',
+                'messages' => [
+                    'nilai.required' => 'Nilai batas hari sanggahan wajib diisi.',
+                    'nilai.integer'  => 'Nilai batas hari sanggahan harus berupa bilangan bulat (angka).',
+                    'nilai.min'      => 'Nilai batas hari sanggahan tidak boleh bernilai negatif (minimal 0 hari).',
+                    'nilai.max'      => 'Nilai batas hari sanggahan maksimal 365 hari.',
+                ],
+            ],
+            'jam_tutup_otomatis' => [
+                'rules'    => 'required|date_format:H:i',
+                'messages' => [
+                    'nilai.required'    => 'Jam tutup otomatis wajib diisi.',
+                    'nilai.date_format' => 'Format jam tutup otomatis harus HH:MM (contoh: 15:30).',
+                ],
+            ],
+            'mode_maintenance' => [
+                'rules'    => 'required|in:aktif,nonaktif',
+                'messages' => [
+                    'nilai.required' => 'Status mode maintenance wajib dipilih.',
+                    'nilai.in'       => 'Nilai mode maintenance hanya boleh "aktif" atau "nonaktif".',
+                ],
+            ],
+            default => [
+                'rules'    => 'required|string|max:500',
+                'messages' => [
+                    'nilai.required' => 'Nilai konfigurasi wajib diisi.',
+                    'nilai.max'      => 'Nilai konfigurasi maksimal 500 karakter.',
+                ],
+            ],
+        };
+    }
+
+    /**
+     * Normalisasi nilai sebelum disimpan ke database
+     */
+    private function normalisasiNilai(string $keyName, mixed $nilai): string
+    {
+        return match ($keyName) {
+            'batas_hari_sanggahan' => (string) max(0, (int) $nilai),
+            'mode_maintenance'     => strtolower(trim((string) $nilai)),
+            default                => trim((string) $nilai),
+        };
+    }
+
     public function index()
     {
         $kolom = Pengaturan::kolom();
@@ -42,7 +93,7 @@ class PengaturanController extends Controller
                 [
                     'key'        => 'batas_hari_sanggahan',
                     'nilai'      => '7',
-                    'keterangan' => 'Maksimal selisih hari bagi guru untuk mengajukan sanggahan presensi.',
+                    'keterangan' => 'Maksimal selisih hari bagi guru untuk mengajukan sanggahan presensi (0 = tanpa batas).',
                 ],
                 [
                     'key'        => 'mode_maintenance',
@@ -75,19 +126,28 @@ class PengaturanController extends Controller
             return redirect('/tu/pengaturan')->with('success', '5 variabel konfigurasi inti sistem berhasil ditambahkan!');
         }
 
-        $request->validate([
-            'nama_key'   => 'required|string|max:100|regex:/^[a-z0-9_]+$/',
-            'nilai'      => 'required|string|max:500',
-            'keterangan' => 'nullable|string|max:500',
-        ], [
-            'nama_key.regex' => 'Kunci (Key) hanya boleh berisi huruf kecil, angka, dan garis bawah (_).',
-        ]);
+        $namaKey = strtolower(trim((string) $request->input('nama_key')));
+        $aturanNilai = $this->aturanValidasiNilai($namaKey);
 
-        $existing = Pengaturan::where($kolom['key'], $request->nama_key)->first();
+        $request->merge(['nama_key' => $namaKey]);
+
+        $request->validate(
+            array_merge([
+                'nama_key'   => 'required|string|max:100|regex:/^[a-z0-9_]+$/',
+                'nilai'      => $aturanNilai['rules'],
+                'keterangan' => 'nullable|string|max:500',
+            ]),
+            array_merge([
+                'nama_key.regex' => 'Kunci (Key) hanya boleh berisi huruf kecil, angka, dan garis bawah (_).',
+            ], $aturanNilai['messages'])
+        );
+
+        $nilaiBersih = $this->normalisasiNilai($namaKey, $request->nilai);
+        $existing = Pengaturan::where($kolom['key'], $namaKey)->first();
 
         $payload = [
-            $kolom['key'] => $request->nama_key,
-            $kolom['val'] => $request->nilai,
+            $kolom['key'] => $namaKey,
+            $kolom['val'] => $nilaiBersih,
         ];
 
         if ($kolom['ket']) {
@@ -100,26 +160,26 @@ class PengaturanController extends Controller
 
             AuditLog::create([
                 'id_user'    => Auth::id(),
-                'aksi'       => 'Memperbarui Konfigurasi Sistem: ' . $request->nama_key,
+                'aksi'       => 'Memperbarui Konfigurasi Sistem: ' . $namaKey,
                 'nama_tabel' => 'pengaturan',
                 'id_record'  => $existing->{$kolom['pk']} ?? 0,
                 'nilai_lama' => $nilaiLama,
-                'nilai_baru' => $request->nilai,
+                'nilai_baru' => $nilaiBersih,
                 'ip_address' => $request->ip(),
                 'waktu'      => now(),
             ]);
 
-            return redirect('/tu/pengaturan')->with('success', 'Nilai konfigurasi "' . $request->nama_key . '" berhasil diperbarui!');
+            return redirect('/tu/pengaturan')->with('success', 'Nilai konfigurasi "' . $namaKey . '" berhasil diperbarui!');
         }
 
         $baru = Pengaturan::create($payload);
 
         AuditLog::create([
             'id_user'    => Auth::id(),
-            'aksi'       => 'Menambahkan Konfigurasi Sistem: ' . $request->nama_key,
+            'aksi'       => 'Menambahkan Konfigurasi Sistem: ' . $namaKey,
             'nama_tabel' => 'pengaturan',
             'id_record'  => $baru->{$kolom['pk']} ?? 0,
-            'nilai_baru' => $request->nilai,
+            'nilai_baru' => $nilaiBersih,
             'ip_address' => $request->ip(),
             'waktu'      => now(),
         ]);
@@ -131,14 +191,21 @@ class PengaturanController extends Controller
     {
         $kolom = Pengaturan::kolom();
         $pengaturan = Pengaturan::where($kolom['pk'], $id)->firstOrFail();
+        $namaKey = (string) $pengaturan->{$kolom['key']};
 
-        $request->validate([
-            'nilai'      => 'required|string|max:500',
-            'keterangan' => 'nullable|string|max:500',
-        ]);
+        $aturanNilai = $this->aturanValidasiNilai($namaKey);
+
+        $request->validate(
+            [
+                'nilai'      => $aturanNilai['rules'],
+                'keterangan' => 'nullable|string|max:500',
+            ],
+            $aturanNilai['messages']
+        );
 
         $nilaiLama = $pengaturan->{$kolom['val']};
-        $payload = [$kolom['val'] => $request->nilai];
+        $nilaiBersih = $this->normalisasiNilai($namaKey, $request->nilai);
+        $payload = [$kolom['val'] => $nilaiBersih];
 
         if ($kolom['ket']) {
             $payload[$kolom['ket']] = $request->keterangan;
@@ -148,16 +215,16 @@ class PengaturanController extends Controller
 
         AuditLog::create([
             'id_user'    => Auth::id(),
-            'aksi'       => 'Mengubah Konfigurasi: ' . $pengaturan->{$kolom['key']},
+            'aksi'       => 'Mengubah Konfigurasi: ' . $namaKey,
             'nama_tabel' => 'pengaturan',
             'id_record'  => $id,
             'nilai_lama' => $nilaiLama,
-            'nilai_baru' => $request->nilai,
+            'nilai_baru' => $nilaiBersih,
             'ip_address' => $request->ip(),
             'waktu'      => now(),
         ]);
 
-        return redirect('/tu/pengaturan')->with('success', 'Variabel "' . $pengaturan->{$kolom['key']} . '" berhasil diperbarui!');
+        return redirect('/tu/pengaturan')->with('success', 'Variabel "' . $namaKey . '" berhasil diperbarui!');
     }
 
     public function destroy(Request $request, $id)

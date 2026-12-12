@@ -41,10 +41,28 @@ class DashboardGuruController extends Controller
         return view('guru.jadwal-saya', compact('jadwal_saya'));
     }
 
-    public function kehadiranSaya()
+    public function kehadiranSaya(Request $request)
     {
         $guru = $this->getGuruLogin();
-        $kehadiran_saya = collect();
+        $sekarang = Carbon::now('Asia/Jakarta');
+
+        $daftar_bulan = [
+            1  => 'Januari',
+            2  => 'Februari',
+            3  => 'Maret',
+            4  => 'April',
+            5  => 'Mei',
+            6  => 'Juni',
+            7  => 'Juli',
+            8  => 'Agustus',
+            9  => 'September',
+            10 => 'Oktober',
+            11 => 'November',
+            12 => 'Desember',
+        ];
+
+        $presensiList = collect();
+        $sanggahan_map = collect();
 
         if ($guru) {
             $presensiList = PresensiGuru::with(['pertemuan.jadwal.kelas', 'penginput'])
@@ -53,6 +71,7 @@ class DashboardGuruController extends Controller
                 ->orderBy('id_presensi_guru', 'asc')
                 ->get();
 
+            // Hitung urutan "Pertemuan ke-X" dari keseluruhan riwayat jadwal agar tetap akurat saat difilter per bulan
             $counterPerJadwal = [];
             foreach ($presensiList as $item) {
                 $idJadwal = $item->pertemuan->id_jadwal ?? null;
@@ -64,12 +83,111 @@ class DashboardGuruController extends Controller
                 }
             }
 
-            $kehadiran_saya = $presensiList->sortByDesc(function ($item) {
-                return [$item->tanggal, $item->id_presensi_guru];
-            })->values();
+            if ($presensiList->isNotEmpty()) {
+                $sanggahan_map = Sanggahan::where('id_user_guru', Auth::id())
+                    ->whereIn('id_presensi_guru', $presensiList->pluck('id_presensi_guru'))
+                    ->orderByDesc('waktu_ajuan')
+                    ->get()
+                    ->keyBy('id_presensi_guru');
+            }
         }
 
-        return view('guru.kehadiran-saya', compact('kehadiran_saya'));
+        // Daftar tahun yang tersedia dari data presensi + tahun berjalan
+        $daftar_tahun = $presensiList
+            ->map(fn ($item) => (int) Carbon::parse($item->tanggal)->format('Y'))
+            ->push((int) $sekarang->year)
+            ->unique()
+            ->sortDesc()
+            ->values();
+
+        // Jika halaman dibuka pertama kali tanpa parameter filter dan bulan berjalan kosong, otomatis arahkan ke bulan terakhir yang memiliki catatan
+        if (!$request->has('bulan') && !$request->has('tahun')) {
+            $adaBulanIni = $presensiList->contains(function ($item) use ($sekarang) {
+                $tgl = Carbon::parse($item->tanggal);
+                return (int) $tgl->month === (int) $sekarang->month && (int) $tgl->year === (int) $sekarang->year;
+            });
+
+            if (!$adaBulanIni && $presensiList->isNotEmpty()) {
+                $terbaru = Carbon::parse($presensiList->last()->tanggal);
+                $bulan_terpilih = (string) $terbaru->month;
+                $tahun_terpilih = (string) $terbaru->year;
+            } else {
+                $bulan_terpilih = (string) $sekarang->month;
+                $tahun_terpilih = (string) $sekarang->year;
+            }
+        } else {
+            $bulan_terpilih = (string) $request->input('bulan', $sekarang->month);
+            $tahun_terpilih = (string) $request->input('tahun', $sekarang->year);
+        }
+
+        $kategori_status = (string) $request->input('kategori', 'semua');
+
+        // Filter berdasarkan bulan dan tahun terlebih dahulu untuk statistik periode
+        $presensiPeriode = $presensiList->filter(function ($item) use ($bulan_terpilih, $tahun_terpilih) {
+            $tgl = Carbon::parse($item->tanggal);
+
+            if ($tahun_terpilih !== 'semua' && (int) $tgl->year !== (int) $tahun_terpilih) {
+                return false;
+            }
+
+            if ($bulan_terpilih !== 'semua' && (int) $tgl->month !== (int) $bulan_terpilih) {
+                return false;
+            }
+
+            return true;
+        });
+
+        // Hitung 4 kartu ringkasan pada periode terpilih
+        $statusHadirGroup = ['Mengajar', 'Hadir', 'Diganti Guru Lain'];
+        $statusIzinGroup  = ['Izin', 'Sakit', 'Dinas Luar', 'Memberi Tugas'];
+        $statusAlpaGroup  = ['Tanpa Keterangan', 'Meninggalkan Kelas', 'Alpa', 'Alpha'];
+
+        $totalSesi  = $presensiPeriode->count();
+        $totalHadir = $presensiPeriode->whereIn('status', $statusHadirGroup)->count();
+        $totalIzin  = $presensiPeriode->whereIn('status', $statusIzinGroup)->count();
+        $totalAlpa  = $presensiPeriode->whereIn('status', $statusAlpaGroup)->count();
+        $persentase = $totalSesi > 0 ? round(($totalHadir / $totalSesi) * 100, 1) : 0;
+
+        $ringkasan = [
+            'total_sesi'  => $totalSesi,
+            'total_hadir' => $totalHadir,
+            'total_izin'  => $totalIzin,
+            'total_alpa'  => $totalAlpa,
+            'persentase'  => $persentase,
+        ];
+
+        // Terapkan filter kategori status untuk tampilan tabel
+        $kehadiran_saya = $presensiPeriode
+            ->filter(function ($item) use ($kategori_status, $statusHadirGroup, $statusIzinGroup, $statusAlpaGroup) {
+                if ($kategori_status === 'hadir') {
+                    return in_array($item->status, $statusHadirGroup);
+                }
+                if ($kategori_status === 'izin') {
+                    return in_array($item->status, $statusIzinGroup);
+                }
+                if ($kategori_status === 'alpa') {
+                    return in_array($item->status, $statusAlpaGroup);
+                }
+                return true;
+            })
+            ->sortByDesc(function ($item) {
+                return [$item->tanggal, $item->id_presensi_guru];
+            })
+            ->values();
+
+        $batas_hari_sanggahan = (int) Pengaturan::ambil('batas_hari_sanggahan', 7);
+
+        return view('guru.kehadiran-saya', compact(
+            'kehadiran_saya',
+            'ringkasan',
+            'daftar_bulan',
+            'daftar_tahun',
+            'bulan_terpilih',
+            'tahun_terpilih',
+            'kategori_status',
+            'sanggahan_map',
+            'batas_hari_sanggahan'
+        ));
     }
 
     public function indexSanggahan()

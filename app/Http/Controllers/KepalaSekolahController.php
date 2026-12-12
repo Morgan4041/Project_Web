@@ -9,6 +9,7 @@ use Carbon\Carbon;
 use App\Models\Guru;
 use App\Models\Kelas;
 use App\Models\Jadwal;
+use App\Models\Pertemuan;
 use App\Models\PresensiGuru;
 use App\Models\Sanggahan;
 use App\Models\AuditLog;
@@ -35,7 +36,7 @@ class KepalaSekolahController extends Controller
             'Alpha',
         ];
 
-        // 1. Ringkasan 3 metrik utama
+        // 1. Ringkasan metrik utama
         $jumlah_guru = Guru::count();
 
         $jumlah_guru_hadir = PresensiGuru::whereBetween('tanggal', [$tanggal_mulai, $tanggal_selesai])
@@ -131,7 +132,28 @@ class KepalaSekolahController extends Controller
             ])
             ->orderByRaw("FIELD(status, 'Diajukan', 'Disetujui', 'Ditolak')")
             ->orderByDesc('waktu_ajuan')
-            ->get();
+            ->get()
+            ->map(function ($sanggahan) {
+                $presensi = $sanggahan->presensiGuru;
+                $pertemuan = $presensi?->pertemuan;
+                $jadwal = $pertemuan?->jadwal;
+                $nomorPertemuan = $presensi->nomor_pertemuan ?? null;
+
+                if (!$nomorPertemuan && $pertemuan && $jadwal) {
+                    $nomorPertemuan = Pertemuan::where('id_jadwal', $jadwal->id_jadwal)
+                        ->where(function ($q) use ($pertemuan) {
+                            $q->where('tanggal', '<', $pertemuan->tanggal)
+                              ->orWhere(function ($q2) use ($pertemuan) {
+                                  $q2->where('tanggal', $pertemuan->tanggal)
+                                     ->where('id_pertemuan', '<=', $pertemuan->id_pertemuan);
+                              });
+                        })
+                        ->count();
+                }
+
+                $sanggahan->nomor_pertemuan_hitung = $nomorPertemuan;
+                return $sanggahan;
+            });
 
         return view('kepsek.sanggahan', compact('daftar_sanggahan'));
     }
@@ -140,18 +162,25 @@ class KepalaSekolahController extends Controller
     {
         $request->validate([
             'status'           => 'required|in:Disetujui,Ditolak',
-            'catatan_validasi' => 'nullable|string|max:500',
+            'catatan_validasi' => 'required_if:status,Ditolak|nullable|string|max:500',
+        ], [
+            'catatan_validasi.required_if' => 'Catatan alasan wajib diisi jika sanggahan ditolak.',
         ]);
 
         $sanggahan = Sanggahan::with('presensiGuru')->findOrFail($id);
 
         if ($sanggahan->status !== 'Diajukan') {
-            return redirect('/kepsek/sanggahan')->with('error', 'Sanggahan ini sudah divalidasi.');
+            return redirect('/kepsek/sanggahan')->with('error', 'Sanggahan ini sudah divalidasi sebelumnya.');
         }
 
-        DB::transaction(function () use ($request, $sanggahan) {
-            $presensi = $sanggahan->presensiGuru;
-            $statusLama = $presensi->status;
+        $presensi = $sanggahan->presensiGuru;
+        if (!$presensi) {
+            return redirect('/kepsek/sanggahan')->with('error', 'Data presensi terkait tidak ditemukan atau sudah dihapus.');
+        }
+
+        DB::transaction(function () use ($request, $sanggahan, $presensi) {
+            $statusSanggahanLama = $sanggahan->status;
+            $statusPresensiLama  = $presensi->status;
 
             $sanggahan->update([
                 'id_user_kepsek'   => Auth::id(),
@@ -171,14 +200,24 @@ class KepalaSekolahController extends Controller
                 'aksi'       => 'Validasi Sanggahan (' . $request->status . ')',
                 'nama_tabel' => 'sanggahan',
                 'id_record'  => $sanggahan->id_sanggahan,
-                'nilai_lama' => json_encode(['status_presensi' => $statusLama]),
-                'nilai_baru' => json_encode(['status_presensi' => $presensi->status]),
+                'nilai_lama' => json_encode([
+                    'status_sanggahan' => $statusSanggahanLama,
+                    'status_presensi'  => $statusPresensiLama,
+                ]),
+                'nilai_baru' => json_encode([
+                    'status_sanggahan' => $request->status,
+                    'status_presensi'  => $presensi->status,
+                ]),
                 'keterangan' => $request->catatan_validasi,
                 'ip_address' => $request->ip(),
                 'waktu'      => now(),
             ]);
         });
 
-        return redirect('/kepsek/sanggahan')->with('success', 'Sanggahan guru berhasil divalidasi!');
+        $pesan = $request->status === 'Disetujui'
+            ? 'Sanggahan disetujui dan status kehadiran guru telah diperbarui.'
+            : 'Sanggahan ditolak dan status kehadiran sebelumnya tetap dipertahankan.';
+
+        return redirect('/kepsek/sanggahan')->with('success', $pesan);
     }
 }

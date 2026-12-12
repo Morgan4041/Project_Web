@@ -6,6 +6,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Carbon\Carbon;
 use App\Models\PresensiGuru;
 use App\Models\Pertemuan;
 use App\Models\Jadwal;
@@ -18,6 +19,35 @@ use App\Models\AuditLog;
 
 class PresensiSekolahController extends Controller
 {
+    /**
+     * Mengecek status Kalender Khusus & Kunci Presensi pada tanggal tertentu
+     */
+    private function cekAturanTanggalTU(string $tanggal): array
+    {
+        $kalender = null;
+        if (Schema::hasColumn('kalender_khusus', 'tanggal_mulai') && Schema::hasColumn('kalender_khusus', 'tanggal_selesai')) {
+            $kalender = KalenderKhusus::whereDate('tanggal_mulai', '<=', $tanggal)
+                ->whereDate('tanggal_selesai', '>=', $tanggal)
+                ->first();
+        } elseif (Schema::hasColumn('kalender_khusus', 'tanggal')) {
+            $kalender = KalenderKhusus::whereDate('tanggal', $tanggal)->first();
+        }
+
+        $kunci = null;
+        if (Schema::hasColumn('kunci_presensi', 'tanggal_mulai') && Schema::hasColumn('kunci_presensi', 'tanggal_selesai')) {
+            $kunci = KunciPresensi::whereDate('tanggal_mulai', '<=', $tanggal)
+                ->whereDate('tanggal_selesai', '>=', $tanggal)
+                ->first();
+        } elseif (Schema::hasColumn('kunci_presensi', 'tanggal')) {
+            $kunci = KunciPresensi::whereDate('tanggal', $tanggal)->first();
+        }
+
+        return [
+            'kalender' => $kalender,
+            'kunci'    => $kunci,
+        ];
+    }
+
     public function index(Request $request)
     {
         $tanggal = $request->input('tanggal'); // Kosong = tampilkan semua tanggal terbaru
@@ -59,23 +89,45 @@ class PresensiSekolahController extends Controller
             ->orderBy('nama_kelas')
             ->get();
 
-        // Cek status kunci presensi & kalender khusus pada tanggal yang dipilih (atau hari ini)
-        $tanggalCek = $tanggal ?: now()->toDateString();
-        $info_kunci = KunciPresensi::whereDate('tanggal', $tanggalCek)->first();
+        // Peta rekaman yang sudah tercatat (kunci: "id_jadwal_YYYY-MM-DD") untuk deteksi duplikasi langsung di modal input TU
+        $rekaman_sudah_ada = PresensiGuru::with(['pertemuan.jadwal.kelas', 'penginput'])
+            ->whereHas('pertemuan')
+            ->orderByDesc('tanggal')
+            ->limit(1000)
+            ->get()
+            ->mapWithKeys(function ($item) {
+                $idJadwal = $item->pertemuan->id_jadwal ?? null;
+                $tgl = $item->tanggal ? Carbon::parse($item->tanggal)->format('Y-m-d') : null;
 
-        $info_kalender = null;
-        if (Schema::hasColumn('kalender_khusus', 'tanggal_mulai') && Schema::hasColumn('kalender_khusus', 'tanggal_selesai')) {
-            $info_kalender = KalenderKhusus::whereDate('tanggal_mulai', '<=', $tanggalCek)
-                ->whereDate('tanggal_selesai', '>=', $tanggalCek)
-                ->first();
-        } elseif (Schema::hasColumn('kalender_khusus', 'tanggal')) {
-            $info_kalender = KalenderKhusus::whereDate('tanggal', $tanggalCek)->first();
-        }
+                if (!$idJadwal || !$tgl) {
+                    return [];
+                }
+
+                return [
+                    $idJadwal . '_' . $tgl => [
+                        'id_presensi_guru' => $item->id_presensi_guru,
+                        'id_kelas'         => $item->pertemuan->jadwal->id_kelas ?? '',
+                        'tanggal'          => $tgl,
+                        'status'           => $item->status,
+                        'penginput'        => $item->penginput->nama ?? 'Sistem',
+                        'role_penginput'   => $item->penginput->role ?? '',
+                        'waktu_lapor'      => $item->waktu_lapor ? substr((string) $item->waktu_lapor, 0, 5) : '-',
+                        'keterangan'       => $item->keterangan ?: '-',
+                    ],
+                ];
+            });
+
+        // Cek status kunci presensi & kalender khusus pada tanggal yang dipilih (atau hari ini)
+        $tanggalCek = $tanggal ?: now('Asia/Jakarta')->toDateString();
+        $aturanTanggal = $this->cekAturanTanggalTU($tanggalCek);
+        $info_kunci    = $aturanTanggal['kunci'];
+        $info_kalender = $aturanTanggal['kalender'];
 
         return view('tu.presensi-sekolah', compact(
             'data_presensi',
             'data_jadwal',
             'data_kelas',
+            'rekaman_sudah_ada',
             'tanggal',
             'id_kelas',
             'status_filter',
@@ -98,48 +150,100 @@ class PresensiSekolahController extends Controller
             'keterangan' => 'nullable|string|max:500',
         ]);
 
+        $tanggalNorm = Carbon::parse($request->tanggal)->format('Y-m-d');
+        $aturan = $this->cekAturanTanggalTU($tanggalNorm);
+
+        // 1. Blokir input jika tanggal masuk Kalender Khusus (Libur / Agenda Non-KBM)
+        if ($aturan['kalender']) {
+            $namaAgenda = $aturan['kalender']->nama_kegiatan ?? $aturan['kalender']->keterangan ?? 'Hari Khusus / Libur';
+            $jenisAgenda = !empty($aturan['kalender']->jenis) ? ' (' . $aturan['kalender']->jenis . ')' : '';
+
+            return redirect('/tu/presensi-guru')
+                ->withInput()
+                ->with('open_modal_tambah', true)
+                ->with('error', 'Input presensi ditolak! Tanggal ' . Carbon::parse($tanggalNorm)->format('d M Y') . ' terdaftar dalam Kalender Khusus: ' . $namaAgenda . $jenisAgenda . '.');
+        }
+
+        // 2. Blokir jika Kunci Presensi secara eksplisit mengunci role TU
+        $catatanAuditKunci = null;
+        if ($aturan['kunci']) {
+            $statusKunci = $aturan['kunci']->status_kunci ?? $aturan['kunci']->status ?? 'Terkunci';
+            $target = $aturan['kunci']->jenis_pengguna ?? $aturan['kunci']->target ?? 'Sekretaris';
+
+            if ($statusKunci === 'Terkunci' && str_contains($target, 'TU')) {
+                return redirect('/tu/presensi-guru')
+                    ->withInput()
+                    ->with('open_modal_tambah', true)
+                    ->with('error', 'Input presensi pada tanggal ' . Carbon::parse($tanggalNorm)->format('d M Y') . ' sedang dikunci untuk Tata Usaha. Buka kunci terlebih dahulu di menu Kunci Presensi.');
+            }
+
+            if ($statusKunci === 'Terkunci') {
+                $catatanAuditKunci = 'Input penyesuaian TU pada tanggal yang dikunci untuk Sekretaris';
+            }
+        }
+
         $jadwal = Jadwal::with(['guru.user', 'kelas'])->findOrFail($request->id_jadwal);
 
-        // Siapkan atribut pertemuan sesuai kolom yang tersedia di database
-        $pertemuanDefaults = [];
-        if (Schema::hasColumn('pertemuan', 'id_guru')) {
-            $pertemuanDefaults['id_guru'] = $jadwal->id_guru;
-        }
-        if (Schema::hasColumn('pertemuan', 'id_kelas')) {
-            $pertemuanDefaults['id_kelas'] = $jadwal->id_kelas;
-        }
-        if (Schema::hasColumn('pertemuan', 'hari')) {
-            $pertemuanDefaults['hari'] = $jadwal->hari;
-        }
-        if (Schema::hasColumn('pertemuan', 'status_pertemuan')) {
-            $pertemuanDefaults['status_pertemuan'] = 'Terlaksana';
-        } elseif (Schema::hasColumn('pertemuan', 'status')) {
-            $pertemuanDefaults['status'] = 'Terlaksana';
+        // 3. Cek duplikasi presensi sebelum membuat pertemuan baru (mencegah data ganda & pertemuan kosong)
+        $presensiEksisting = PresensiGuru::with(['penginput'])
+            ->whereHas('pertemuan', function ($q) use ($jadwal, $tanggalNorm) {
+                $q->where('id_jadwal', $jadwal->id_jadwal)
+                    ->whereDate('tanggal', $tanggalNorm);
+            })
+            ->first();
+
+        if ($presensiEksisting) {
+            $namaPenginput = $presensiEksisting->penginput->nama ?? 'Sistem';
+            $rolePenginput = !empty($presensiEksisting->penginput?->role) ? ' (' . $presensiEksisting->penginput->role . ')' : '';
+            $namaKelas     = $jadwal->kelas->nama_kelas ?? '-';
+
+            return redirect('/tu/presensi-guru?tanggal=' . $tanggalNorm . '&id_kelas=' . $jadwal->id_kelas)
+                ->withInput()
+                ->with('error', "Duplikasi dicegah! Jadwal {$jadwal->mata_pelajaran} kelas {$namaKelas} pada tanggal " . Carbon::parse($tanggalNorm)->format('d M Y') . " sudah tercatat dengan status \"{$presensiEksisting->status}\" oleh {$namaPenginput}{$rolePenginput}. Gunakan tombol Edit pada tabel di bawah untuk memperbaruinya.");
         }
 
-        $pertemuan = Pertemuan::firstOrCreate(
-            [
-                'id_jadwal' => $jadwal->id_jadwal,
-                'tanggal'   => $request->tanggal,
-            ],
-            $pertemuanDefaults
-        );
+        $berhasilSimpan = DB::transaction(function () use ($request, $jadwal, $tanggalNorm, $catatanAuditKunci) {
+            // Kunci pengecekan ulang di dalam transaksi untuk mencegah race condition
+            $cekUlang = PresensiGuru::whereHas('pertemuan', function ($q) use ($jadwal, $tanggalNorm) {
+                    $q->where('id_jadwal', $jadwal->id_jadwal)
+                        ->whereDate('tanggal', $tanggalNorm);
+                })
+                ->lockForUpdate()
+                ->exists();
 
-        // Cegah duplikasi presensi pada pertemuan dan guru yang sama
-        $sudahAda = PresensiGuru::where('id_pertemuan', $pertemuan->id_pertemuan)
-            ->where('id_guru', $jadwal->id_guru)
-            ->exists();
+            if ($cekUlang) {
+                return false;
+            }
 
-        if ($sudahAda) {
-            return redirect('/tu/presensi-guru')
-                ->with('error', 'Presensi untuk jadwal dan tanggal tersebut sudah tercatat. Gunakan tombol Edit pada tabel untuk mengubah statusnya.');
-        }
+            // Siapkan atribut pertemuan sesuai kolom yang tersedia di database
+            $pertemuanDefaults = [];
+            if (Schema::hasColumn('pertemuan', 'id_guru')) {
+                $pertemuanDefaults['id_guru'] = $jadwal->id_guru;
+            }
+            if (Schema::hasColumn('pertemuan', 'id_kelas')) {
+                $pertemuanDefaults['id_kelas'] = $jadwal->id_kelas;
+            }
+            if (Schema::hasColumn('pertemuan', 'hari')) {
+                $pertemuanDefaults['hari'] = $jadwal->hari;
+            }
+            if (Schema::hasColumn('pertemuan', 'status_pertemuan')) {
+                $pertemuanDefaults['status_pertemuan'] = 'Terlaksana';
+            } elseif (Schema::hasColumn('pertemuan', 'status')) {
+                $pertemuanDefaults['status'] = 'Terlaksana';
+            }
 
-        DB::transaction(function () use ($request, $jadwal, $pertemuan) {
+            $pertemuan = Pertemuan::firstOrCreate(
+                [
+                    'id_jadwal' => $jadwal->id_jadwal,
+                    'tanggal'   => $tanggalNorm,
+                ],
+                $pertemuanDefaults
+            );
+
             $dataPresensi = [
                 'id_pertemuan' => $pertemuan->id_pertemuan,
                 'id_guru'      => $jadwal->id_guru,
-                'tanggal'      => $request->tanggal,
+                'tanggal'      => $tanggalNorm,
                 'status'       => $request->status,
                 'keterangan'   => $request->keterangan,
             ];
@@ -151,7 +255,7 @@ class PresensiSekolahController extends Controller
             }
 
             if (Schema::hasColumn('presensi_guru', 'waktu_lapor')) {
-                $dataPresensi['waktu_lapor'] = now()->format('H:i:s');
+                $dataPresensi['waktu_lapor'] = Carbon::now('Asia/Jakarta')->format('H:i:s');
             }
 
             $presensi = PresensiGuru::create($dataPresensi);
@@ -164,13 +268,21 @@ class PresensiSekolahController extends Controller
                 'nilai_baru' => json_encode([
                     'guru'    => $jadwal->guru->user->nama ?? '-',
                     'kelas'   => $jadwal->kelas->nama_kelas ?? '-',
-                    'tanggal' => $request->tanggal,
+                    'tanggal' => $tanggalNorm,
                     'status'  => $request->status,
                 ]),
+                'keterangan' => $catatanAuditKunci,
                 'ip_address' => $request->ip(),
                 'waktu'      => now(),
             ]);
+
+            return true;
         });
+
+        if (!$berhasilSimpan) {
+            return redirect('/tu/presensi-guru?tanggal=' . $tanggalNorm . '&id_kelas=' . $jadwal->id_kelas)
+                ->with('error', 'Rekaman presensi untuk jadwal dan tanggal tersebut baru saja dicatat. Gunakan tombol Edit pada tabel untuk mengubah statusnya.');
+        }
 
         return redirect('/tu/presensi-guru')->with('success', 'Data presensi guru berhasil ditambahkan!');
     }
@@ -189,10 +301,27 @@ class PresensiSekolahController extends Controller
             'keterangan' => 'nullable|string|max:500',
         ]);
 
+        $aturan = $this->cekAturanTanggalTU((string) $presensi->tanggal);
+        $catatanAuditKunci = null;
+
+        if ($aturan['kunci']) {
+            $statusKunci = $aturan['kunci']->status_kunci ?? $aturan['kunci']->status ?? 'Terkunci';
+            $target = $aturan['kunci']->jenis_pengguna ?? $aturan['kunci']->target ?? 'Sekretaris';
+
+            if ($statusKunci === 'Terkunci' && str_contains($target, 'TU')) {
+                return redirect('/tu/presensi-guru')
+                    ->with('error', 'Perubahan ditolak karena presensi tanggal ' . Carbon::parse($presensi->tanggal)->format('d M Y') . ' sedang dikunci untuk Tata Usaha.');
+            }
+
+            if ($statusKunci === 'Terkunci') {
+                $catatanAuditKunci = 'Perubahan status oleh TU pada tanggal yang dikunci untuk Sekretaris';
+            }
+        }
+
         $statusLama = $presensi->status;
         $keteranganLama = $presensi->keterangan;
 
-        DB::transaction(function () use ($request, $presensi, $statusLama, $keteranganLama) {
+        DB::transaction(function () use ($request, $presensi, $statusLama, $keteranganLama, $catatanAuditKunci) {
             $presensi->update([
                 'status'     => $request->status,
                 'keterangan' => $request->keterangan,
@@ -205,6 +334,7 @@ class PresensiSekolahController extends Controller
                 'id_record'  => $presensi->id_presensi_guru,
                 'nilai_lama' => json_encode(['status' => $statusLama, 'keterangan' => $keteranganLama]),
                 'nilai_baru' => json_encode(['status' => $request->status, 'keterangan' => $request->keterangan]),
+                'keterangan' => $catatanAuditKunci,
                 'ip_address' => $request->ip(),
                 'waktu'      => now(),
             ]);
@@ -234,7 +364,17 @@ class PresensiSekolahController extends Controller
 
         DB::transaction(function () use ($presensi, $nilaiLama, $request) {
             $idRecord = $presensi->id_presensi_guru;
+            $idPertemuan = $presensi->id_pertemuan;
+
             $presensi->delete();
+
+            // Bersihkan pertemuan jika tidak ada lagi rekaman presensi yang menautkannya
+            if ($idPertemuan) {
+                $masihDipakai = PresensiGuru::where('id_pertemuan', $idPertemuan)->exists();
+                if (!$masihDipakai) {
+                    Pertemuan::where('id_pertemuan', $idPertemuan)->delete();
+                }
+            }
 
             AuditLog::create([
                 'id_user'    => Auth::id(),

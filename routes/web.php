@@ -16,6 +16,7 @@ use App\Http\Controllers\TindakLanjutController;
 use App\Http\Controllers\KepalaSekolahController;
 use App\Http\Controllers\SekretarisController;
 use App\Http\Controllers\DashboardGuruController;
+use App\Http\Controllers\RekapBulananController;
 
 // =====================================================
 // AUTHENTICATION ROUTES (GUEST)
@@ -71,13 +72,16 @@ Route::middleware('auth')->group(function () {
         Route::post('/kalender-khusus/{id}', [KalenderKhususController::class, 'update']);
         Route::delete('/kalender-khusus/{id}', [KalenderKhususController::class, 'destroy']);
 
-        // 3. Presensi (tabel: presensi_guru, tindak_lanjut, kunci_presensi)
+        // 3. Presensi & Rekap Bulanan (tabel: presensi_guru, tindak_lanjut, kunci_presensi)
         Route::get('/presensi-guru', [PresensiSekolahController::class, 'index']);
         Route::get('/presensi-guru/tambah', [PresensiSekolahController::class, 'create']);
         Route::post('/presensi-guru/tambah', [PresensiSekolahController::class, 'store']);
         Route::get('/presensi-guru/edit/{id}', [PresensiSekolahController::class, 'edit']);
         Route::post('/presensi-guru/edit/{id}', [PresensiSekolahController::class, 'update']);
         Route::delete('/presensi-guru/hapus/{id}', [PresensiSekolahController::class, 'destroy']);
+
+        Route::get('/rekap-bulanan', [RekapBulananController::class, 'index'])->name('tu.rekap-bulanan');
+        Route::get('/rekap-bulanan/export', [RekapBulananController::class, 'exportExcel'])->name('tu.rekap-bulanan.export');
 
         Route::get('/tindak-lanjut', [TindakLanjutController::class, 'index']);
         Route::post('/tindak-lanjut', [TindakLanjutController::class, 'store']);
@@ -107,6 +111,8 @@ Route::middleware('auth')->group(function () {
     // -------------------------------------------------
     Route::middleware('role:Kepala Sekolah')->prefix('kepsek')->group(function () {
         Route::get('/dashboard', [KepalaSekolahController::class, 'dashboard']);
+        Route::get('/rekap-bulanan', [RekapBulananController::class, 'index'])->name('kepsek.rekap-bulanan');
+        Route::get('/rekap-bulanan/export', [RekapBulananController::class, 'exportExcel'])->name('kepsek.rekap-bulanan.export');
         Route::get('/sanggahan', [KepalaSekolahController::class, 'indexSanggahan']);
         Route::post('/sanggahan/{id}', [KepalaSekolahController::class, 'prosesSanggahan']);
     });
